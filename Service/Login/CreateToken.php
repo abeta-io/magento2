@@ -8,6 +8,7 @@ use Abeta\PunchOut\Api\LoginToken\RepositoryInterface as TokenRepository;
 use Magento\Customer\Api\AccountManagementInterface;
 use Magento\Customer\Api\CustomerRepositoryInterface as CustomerRepository;
 use Magento\Customer\Api\Data\CustomerInterface;
+use Magento\Customer\Model\Config\Share as ShareConfig;
 use Magento\Framework\App\Area;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Exception\LocalizedException;
@@ -30,6 +31,7 @@ class CreateToken
     ];
 
     private array $loginData = [];
+    private ?int $requestedStoreId = null;
     private LogRepository $logRepository;
     private ConfigProvider $configProvider;
     private Random $mathRandom;
@@ -39,6 +41,7 @@ class CreateToken
     private Emulation $appEmulation;
     private StoreManagerInterface $storeManager;
     private ResourceConnection $resourceConnection;
+    private ShareConfig $shareConfig;
 
     public function __construct(
         LogRepository $logRepository,
@@ -49,7 +52,8 @@ class CreateToken
         AccountManagementInterface $accountManagement,
         Emulation $appEmulation,
         StoreManagerInterface $storeManager,
-        ResourceConnection $resourceConnection
+        ResourceConnection $resourceConnection,
+        ShareConfig $shareConfig
     ) {
         $this->logRepository = $logRepository;
         $this->configProvider = $configProvider;
@@ -60,6 +64,7 @@ class CreateToken
         $this->appEmulation = $appEmulation;
         $this->storeManager = $storeManager;
         $this->resourceConnection = $resourceConnection;
+        $this->shareConfig = $shareConfig;
     }
 
     /**
@@ -91,8 +96,9 @@ class CreateToken
         }
 
         $this->loginData = array_map('trim', $postData);
+        $this->requestedStoreId = $this->getRequestedStoreId();
 
-        if ($this->loginData['api_key'] != $this->configProvider->getApiKey()) {
+        if (!$this->isValidApiKey($this->requestedStoreId)) {
             throw new LocalizedException(__('Invalid API-key'));
         }
 
@@ -101,6 +107,43 @@ class CreateToken
         }
 
         $this->loginData['login_only'] = isset($this->loginData['login_only']) && $this->loginData['login_only'];
+    }
+
+    /**
+     * Optional store_id from the request. When set, the API key is validated against that
+     * store's configuration and the customer is logged in on that store. When not set,
+     * the Default Config API key and the customer's own store are used.
+     *
+     * @return int|null
+     * @throws LocalizedException
+     * @throws NoSuchEntityException When the store does not exist
+     */
+    private function getRequestedStoreId(): ?int
+    {
+        $storeId = (int)($this->loginData['store_id'] ?? 0);
+        if (!$storeId) {
+            return null;
+        }
+
+        if (!$this->storeManager->getStore($storeId)->getIsActive()) {
+            throw new LocalizedException(__('Invalid store_id'));
+        }
+
+        return $storeId;
+    }
+
+    /**
+     * Compare the posted API key with the key configured for the store (or Default Config
+     * when no store is given). An empty configured key never matches.
+     *
+     * @param int|null $storeId
+     * @return bool
+     */
+    private function isValidApiKey(?int $storeId): bool
+    {
+        $configuredKey = trim((string)$this->configProvider->getApiKey($storeId));
+
+        return $configuredKey !== '' && hash_equals($configuredKey, (string)$this->loginData['api_key']);
     }
 
     /**
@@ -155,10 +198,14 @@ class CreateToken
      */
     private function getCustomer(): CustomerInterface
     {
-        $customerRow = $this->findCustomerByEmail($this->loginData['username']);
-        if ($customerRow === null) {
+        $customerRow = $this->findCustomerByEmail($this->loginData['username'], $this->getRequestedWebsiteId());
+
+        // Without a requested store the customer's own store is used, so it must be set.
+        if ($customerRow === null || ($this->requestedStoreId === null && !(int)$customerRow['store_id'])) {
             throw new LocalizedException(__('No active customer found for %1', $this->loginData['username']));
         }
+
+        $this->loginData['store_id'] = $this->requestedStoreId ?? (int)$customerRow['store_id'];
 
         $this->appEmulation
             ->startEnvironmentEmulation((int)$this->loginData['store_id'], Area::AREA_FRONTEND, true);
@@ -175,12 +222,30 @@ class CreateToken
     }
 
     /**
-     * Find an active customer by email and set its store_id on the login data.
+     * Website the customer must belong to: the website of the requested store, but only
+     * when customer accounts are shared per website. With global account sharing a
+     * customer may log in on every website.
+     *
+     * @return int|null
+     * @throws NoSuchEntityException
+     */
+    private function getRequestedWebsiteId(): ?int
+    {
+        if ($this->requestedStoreId === null || !$this->shareConfig->isWebsiteScope()) {
+            return null;
+        }
+
+        return (int)$this->storeManager->getStore($this->requestedStoreId)->getWebsiteId();
+    }
+
+    /**
+     * Find an active customer by email, optionally limited to one website.
      *
      * @param string $email
+     * @param int|null $websiteId
      * @return array|null Row with store_id and website_id, or null if not found
      */
-    private function findCustomerByEmail(string $email): ?array
+    private function findCustomerByEmail(string $email, ?int $websiteId = null): ?array
     {
         $connection = $this->resourceConnection->getConnection();
         $select = $connection->select()
@@ -189,13 +254,13 @@ class CreateToken
             ->where('is_active = 1')
             ->limit(1);
 
-        $row = $connection->fetchRow($select);
-        if (!$row || !$row['store_id']) {
-            return null;
+        if ($websiteId !== null) {
+            $select->where('website_id = ?', $websiteId);
         }
 
-        $this->loginData['store_id'] = (int)$row['store_id'];
-        return $row;
+        $row = $connection->fetchRow($select);
+
+        return $row ?: null;
     }
 
     /**

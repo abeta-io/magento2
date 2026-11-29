@@ -55,3 +55,7 @@ This extension will be available on the Marketplace soon.
    ```
    php bin/magento setup:static-content:deploy
    ```
+
+## Multi-website setups
+
+The Abeta API key can be configured per website or store view (Stores > Configuration > Abeta).

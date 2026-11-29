@@ -42,9 +42,11 @@ interface RepositoryInterface
     /**
      * Get API Key
      *
+     * @param int|null $storeId Store to read the key for; null reads the Default Config value
+     *
      * @return string|null
      */
-    public function getApiKey(): ?string;
+    public function getApiKey(?int $storeId = null): ?string;
 
     /**
      * Get API Version

@@ -7,6 +7,7 @@
 "Unable to export cart, session data missing","Unable to export cart, session data missing"
 "%1 not set or empty","%1 not set or empty"
 "Invalid API-key","Invalid API-key"
+"Invalid store_id","Invalid store_id"
 "No active customer found for %1","No active customer found for %1"
 "Manual & Support","Manual & Support"
 "Close window","Close window"
