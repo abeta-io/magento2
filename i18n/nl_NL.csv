@@ -7,6 +7,7 @@
 "Unable to export cart, session data missing","Het exporteren van de winkelwagen is mislukt wegens ontbrekende sessie data"
 "%1 not set or empty","%1 bestaat niet of bevat een lege waarde"
 "Invalid API-key","Invalid API-key"
+"Invalid store_id","Ongeldige store_id"
 "No active customer found for %1","Geen actieve klant gevonden voor %1"
 "Manual & Support","Handleiding & ondersteuning"
 "Close window","Sluit venster"

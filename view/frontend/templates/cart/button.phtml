@@ -11,11 +11,7 @@ $buttonText = $block->getButtonLabel();
 <?php if ($block->isNeedToShow()): ?>
     <?php if ($block->useModal()): ?>
         <div class="punch-out-button-wrapper"
-             data-mage-init='{
-             "Abeta_PunchOut/js/abeta-modal": {
-                 "buttonLabel": "<?= $escaper->escapeHtml($buttonText); ?>"
-              }
-         }'>
+             data-mage-init="<?= $escaper->escapeHtmlAttr($block->getModalConfig()); ?>">
             <button class="action primary punch-out"
                     id="punch-out-button"
                     type="button"

@@ -18,8 +18,9 @@ define([
 
             request: {
                 redirect: '',
-                cart: `${window.location.origin}/rest/V1/abeta/cart`,
-                checkout: `${window.location.origin}/rest/V1/abeta/checkout`,
+                // Store-specific URLs from the block; the fallback keeps overridden templates working.
+                cart: config.cartUrl || `${window.location.origin}/rest/V1/abeta/cart`,
+                checkout: config.checkoutUrl || `${window.location.origin}/rest/V1/abeta/checkout`,
             },
 
             option: {
