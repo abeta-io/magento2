@@ -60,12 +60,12 @@ class ItemData implements ItemDataInterface
         $this->postData = array_map(function ($value) {
             return is_string($value) ? trim($value) : $value;
         }, $this->request->getBodyParams());
-        if (($this->postData['api_key'] ?? '') !== ($this->configProvider->getApiKey() ?? '')) {
+        $store = $this->getStore();
+        if (!$this->isValidApiKey((int)$store->getId())) {
             throw new AuthorizationException(__('Invalid API key'));
         }
 
         try {
-            $store = $this->getStore();
             $products = $this->getProducts($store);
             $quote = $this->createQuote($store, $products);
 
@@ -109,6 +109,20 @@ class ItemData implements ItemDataInterface
             $this->logger->addErrorLog('ItemData Webapi', ['exception' => $exception->getMessage()]);
             throw new LocalizedException(__($exception->getMessage()));
         }
+    }
+
+    /**
+     * Compare the posted API key with the key configured for the requested store.
+     *
+     * @param int $storeId
+     * @return bool
+     */
+    private function isValidApiKey(int $storeId): bool
+    {
+        $configuredKey = trim((string)$this->configProvider->getApiKey($storeId));
+        $postedKey = $this->postData['api_key'] ?? '';
+
+        return $configuredKey !== '' && is_string($postedKey) && hash_equals($configuredKey, $postedKey);
     }
 
     /**
